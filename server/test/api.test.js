@@ -1,0 +1,18 @@
+import 'dotenv/config';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import mongoose from 'mongoose';
+import jwt from 'jsonwebtoken';
+import app from '../src/server.js';
+import { Appointment } from '../src/models.js';
+const base='http://127.0.0.1:5097';let server;
+process.env.JWT_SECRET=process.env.JWT_SECRET||'local-test-secret-at-least-32-characters';
+test.before(async()=>{server=app.listen(5097);await new Promise(r=>server.once('listening',r));if(process.env.MONGODB_URI)await mongoose.connect(process.env.MONGODB_URI)});
+test.after(async()=>{server?.close();if(mongoose.connection.readyState)await mongoose.disconnect()});
+test('health endpoint reports service status',async()=>{const r=await fetch(`${base}/api/health`);assert.equal(r.status,200);assert.equal((await r.json()).ok,true)});
+test('invalid login is rejected without leaking account state',{skip:!process.env.MONGODB_URI},async()=>{const r=await fetch(`${base}/api/auth/login`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'nobody@example.test',password:'WrongPass2026'})});assert.equal(r.status,401);assert.match((await r.json()).error,/incorrect/)});
+test('protected directory denies missing token',async()=>{const r=await fetch(`${base}/api/patients`);assert.equal(r.status,401)});
+test('role guard denies patient access to staff directory',async()=>{const t=jwt.sign({sub:'synthetic-patient',role:'patient'},process.env.JWT_SECRET);const r=await fetch(`${base}/api/patients`,{headers:{authorization:`Bearer ${t}`}});assert.equal(r.status,403)});
+test('malformed department payload is rejected',async()=>{const t=jwt.sign({sub:'synthetic-admin',role:'admin'},process.env.JWT_SECRET);const r=await fetch(`${base}/api/departments`,{method:'POST',headers:{authorization:`Bearer ${t}`,'content-type':'application/json'},body:JSON.stringify({name:'x'})});assert.equal(r.status,400)});
+test('seeded admin signs in and reads the dashboard',{skip:!process.env.MONGODB_URI},async()=>{const login=await fetch(`${base}/api/auth/login`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'admin@demo.hospital.test',password:process.env.DEMO_ACCOUNT_PASSWORD})});assert.equal(login.status,200);const {token}=await login.json();const r=await fetch(`${base}/api/dashboard`,{headers:{authorization:`Bearer ${token}`}});assert.equal(r.status,200);const body=await r.json();assert.ok(body.patients>=1);assert.ok(body.doctors>=1)});
+test('synthetic patient can create and view an appointment',{skip:!process.env.MONGODB_URI},async()=>{const login=await fetch(`${base}/api/auth/login`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'patient@demo.hospital.test',password:process.env.DEMO_ACCOUNT_PASSWORD})});assert.equal(login.status,200);const {token}=await login.json();const ds=await (await fetch(`${base}/api/doctors`,{headers:{authorization:`Bearer ${token}`}})).json();assert.ok(ds.items.length);const startsAt=new Date(Date.now()+10*86400000);const r=await fetch(`${base}/api/appointments`,{method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},body:JSON.stringify({doctor:String(ds.items[0]._id),startsAt:startsAt.toISOString(),reason:'Synthetic workflow test appointment'})});assert.equal(r.status,201);const created=await r.json();try{const list=await fetch(`${base}/api/appointments`,{headers:{authorization:`Bearer ${token}`}});assert.equal(list.status,200);assert.ok((await list.json()).items.some(a=>a._id===created._id))}finally{await Appointment.deleteOne({_id:created._id})}});
