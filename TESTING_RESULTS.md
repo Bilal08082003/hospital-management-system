@@ -2,7 +2,7 @@
 
 Executed 2026-12-23.
 
-- `npm test` (server): 9 passed, 0 failed, 0 skipped. Includes API health, invalid login, missing auth, patient role denial, validation, seeded admin dashboard/reports, patient-scoped dashboard, appointment create/list/status update, patient profile create/update/soft-disable, and scoped Atlas persistence.
+- `npm test` (server): 10 passed, 0 failed, 0 skipped. Includes API health, invalid login, missing auth, patient role denial, validation, seeded admin dashboard/reports, patient-scoped dashboard, appointment create/list/status update, patient profile create/update/soft-disable, doctor record and prescription creation, invoice payment-state update, and scoped Atlas persistence.
 - `npm run test:db`: 1 passed, 0 failed, 0 skipped.
 - `npm run seed`: passed twice. Synthetic database counts after repeat: 4 users, 3 departments, 1 doctor, 1 patient, 1 appointment, 1 record, 1 prescription, 1 invoice.
 - `npm run build` (client): passed; Vite production bundle generated.
